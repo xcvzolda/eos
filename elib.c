@@ -537,7 +537,7 @@ int elib_spi2_xfer(uint8_t cs_pin, const uint8_t *tx, uint8_t *, size_t len) {
     if (cs_pin != PIN_MUX_C3_NONE) {
         gpio_c3_write((uint32_t)cs_pin, false);
     }
-    spi2_c3_transfer(tx, , len);
+    spi2_c3_transfer(tx, rx, len);
     if (cs_pin != PIN_MUX_C3_NONE) {
         gpio_c3_write((uint32_t)cs_pin, true);
     }

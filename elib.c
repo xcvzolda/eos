@@ -152,12 +152,12 @@ static void console_hw_flush(void) {
 
 static int console_hw_getc_nb(void) {
 #ifdef ELIB_CONSOLE_USB_JTAG
-    if (usb_jtag_c3_rx_available()) {
+    if (usb_jtag_c3_available()) {
         return (int)(uint8_t)usb_jtag_c3_getc();
     }
     return -1;
 #else
-    if (uart0_c3_rx_available()) {
+    if (uart0_c3_available()) {
         return (int)(uint8_t)uart0_c3_getc();
     }
     return -1;
@@ -533,11 +533,11 @@ uint64_t elib_millis(void) {
     return timer0_c3_millis();
 }
 
-int elib_spi2_xfer(uint8_t cs_pin, const uint8_t *tx, uint8_t *rx, size_t len) {
+int elib_spi2_xfer(uint8_t cs_pin, const uint8_t *tx, uint8_t *, size_t len) {
     if (cs_pin != PIN_MUX_C3_NONE) {
         gpio_c3_write((uint32_t)cs_pin, false);
     }
-    spi2_c3_transfer(tx, rx, len);
+    spi2_c3_transfer(tx, , len);
     if (cs_pin != PIN_MUX_C3_NONE) {
         gpio_c3_write((uint32_t)cs_pin, true);
     }

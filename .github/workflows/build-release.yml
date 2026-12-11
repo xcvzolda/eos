@@ -41,7 +41,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /opt/esp
-          key: riscv32-esp-elf-x86_64-linux-gnu-15.2.0
+          key: riscv32-esp-elf-x86_64-linux-gnu-16.2.0_20261109
 
       - name: Install riscv32-esp-elf toolchain
         run: |
@@ -57,15 +57,22 @@ jobs:
             exit 0
           fi
 
-          ASSET_URL="https://github.com/espressif/crosstool-NG/releases/download/esp-15.2.0_20251204/riscv32-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.xz"
-          if ! curl -fsSLI "$ASSET_URL" >/dev/null 2>&1; then
-            ASSET_URL=$(curl -fsSL https://api.github.com/repos/espressif/crosstool-NG/releases \
-              | grep -Eo 'https://[^"]+riscv32-esp-elf-[^"]*x86_64-linux-gnu\.tar\.(xz|gz)' \
+          RELEASE_JSON=$(curl -fsSL https://api.github.com/repos/espressif/crosstool-NG/releases/tags/esp-16.2.0_20261109 \
+            || curl -fsSL https://api.github.com/repos/espressif/crosstool-NG/releases/latest)
+
+          ASSET_URL=$(printf '%s\n' "$RELEASE_JSON" \
+            | grep -Eo 'https://[^"]+/riscv32-esp-elf-[^"]*x86_64-linux-gnu\.tar\.(xz|gz)' \
+            | grep -E '\.tar\.xz$' \
+            | head -n 1)
+
+          if [ -z "$ASSET_URL" ]; then
+            ASSET_URL=$(printf '%s\n' "$RELEASE_JSON" \
+              | grep -Eo 'https://[^"]+/riscv32-esp-elf-[^"]*x86_64-linux-gnu\.tar\.(xz|gz)' \
               | head -n 1)
           fi
 
           if [ -z "$ASSET_URL" ]; then
-            echo "Could not resolve riscv32-esp-elf archive URL."
+            echo "Could not resolve riscv32-esp-elf x86_64-linux-gnu archive URL from release."
             exit 1
           fi
 
@@ -76,6 +83,10 @@ jobs:
           rm -f /tmp/riscv32-esp.tar.xz
 
           TOOLCHAIN_BIN=$(find /opt/esp -maxdepth 4 -type d -name "bin" | head -n 1)
+          if [ -z "$TOOLCHAIN_BIN" ]; then
+            echo "Could not locate toolchain bin directory under /opt/esp"
+            exit 1
+          fi
           echo "$TOOLCHAIN_BIN" >> "$GITHUB_PATH"
 
       - name: Compile firmware.bin via Makefile

@@ -36,6 +36,13 @@ jobs:
       - name: Install esptool
         run: python3 -m pip install --upgrade esptool
 
+      - name: Cache riscv32-esp toolchain
+        id: cache-tc
+        uses: actions/cache@v4
+        with:
+          path: /opt/esp
+          key: riscv32-esp-elf-x86_64-linux-gnu-15.2.0
+
       - name: Install riscv32-esp-elf toolchain
         run: |
           set -e
@@ -44,19 +51,30 @@ jobs:
             exit 0
           fi
 
-          # Query latest Espressif riscv32-esp toolchain release tarball on x86_64 Linux
-          ASSET_URL=$(curl -fsSL https://api.github.com/repos/espressif/crosstool-NG/releases/latest \
-            | grep -Eo 'https://[^"]+riscv32-esp[^"]*linux-amd64[^"]*\.tar\.(xz|gz)' \
-            | head -n 1)
+          EXISTING_BIN=$(find /opt/esp -maxdepth 4 -type f -name "riscv32-esp-elf-gcc" -executable 2>/dev/null | head -n 1 || true)
+          if [ -n "$EXISTING_BIN" ]; then
+            echo "$(dirname "$EXISTING_BIN")" >> "$GITHUB_PATH"
+            exit 0
+          fi
+
+          ASSET_URL="https://github.com/espressif/crosstool-NG/releases/download/esp-15.2.0_20251204/riscv32-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.xz"
+          if ! curl -fsSLI "$ASSET_URL" >/dev/null 2>&1; then
+            ASSET_URL=$(curl -fsSL https://api.github.com/repos/espressif/crosstool-NG/releases \
+              | grep -Eo 'https://[^"]+riscv32-esp-elf-[^"]*x86_64-linux-gnu\.tar\.(xz|gz)' \
+              | head -n 1)
+          fi
 
           if [ -z "$ASSET_URL" ]; then
-            echo "Could not resolve riscv32-esp toolchain archive URL automatically."
+            echo "Could not resolve riscv32-esp-elf archive URL."
             exit 1
           fi
 
+          echo "Downloading: $ASSET_URL"
           curl -fsSL "$ASSET_URL" -o /tmp/riscv32-esp.tar.xz
           mkdir -p /opt/esp
           tar -xf /tmp/riscv32-esp.tar.xz -C /opt/esp
+          rm -f /tmp/riscv32-esp.tar.xz
+
           TOOLCHAIN_BIN=$(find /opt/esp -maxdepth 4 -type d -name "bin" | head -n 1)
           echo "$TOOLCHAIN_BIN" >> "$GITHUB_PATH"
 

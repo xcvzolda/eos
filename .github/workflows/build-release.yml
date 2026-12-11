@@ -1,0 +1,98 @@
+name: Build ESP32-C3 Firmware & Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0). Leave blank to auto-generate build-<run_number>."
+        required: false
+        type: string
+      prerelease:
+        description: "Mark release as prerelease"
+        required: false
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python & esptool
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install esptool
+        run: python3 -m pip install --upgrade esptool
+
+      - name: Install riscv32-esp-elf toolchain
+        run: |
+          set -e
+          if command -v riscv32-esp-elf-gcc >/dev/null 2>&1; then
+            echo "Toolchain already installed: $(command -v riscv32-esp-elf-gcc)"
+            exit 0
+          fi
+
+          # Query latest Espressif riscv32-esp toolchain release tarball on x86_64 Linux
+          ASSET_URL=$(curl -fsSL https://api.github.com/repos/espressif/crosstool-NG/releases/latest \
+            | grep -Eo 'https://[^"]+riscv32-esp[^"]*linux-amd64[^"]*\.tar\.(xz|gz)' \
+            | head -n 1)
+
+          if [ -z "$ASSET_URL" ]; then
+            echo "Could not resolve riscv32-esp toolchain archive URL automatically."
+            exit 1
+          fi
+
+          curl -fsSL "$ASSET_URL" -o /tmp/riscv32-esp.tar.xz
+          mkdir -p /opt/esp
+          tar -xf /tmp/riscv32-esp.tar.xz -C /opt/esp
+          TOOLCHAIN_BIN=$(find /opt/esp -maxdepth 4 -type d -name "bin" | head -n 1)
+          echo "$TOOLCHAIN_BIN" >> "$GITHUB_PATH"
+
+      - name: Compile firmware.bin via Makefile
+        run: |
+          make
+
+      - name: Resolve release tag & name
+        id: rel
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="build-${{ github.run_number }}"
+          fi
+
+          if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag "${TAG}"
+            git push origin "refs/tags/${TAG}"
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "name=ESP32-C3 Bare-Metal OS ${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release with firmware.bin
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          name: ${{ steps.rel.outputs.name }}
+          prerelease: ${{ inputs.prerelease || false }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            build/firmware.bin
+            build/firmware.elf
